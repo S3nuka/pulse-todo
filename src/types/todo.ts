@@ -1,9 +1,19 @@
 export type DateKey = string; // YYYY-MM-DD in local time
 
-export type TaskKind = 'one-time' | 'recurring';
+export type TaskKind = 'one-time' | 'recurring' | 'daily';
 export type Priority = 'low' | 'medium' | 'high';
 export type RecurrenceMode = 'fixed' | 'after_completion';
 export type IntervalUnit = 'days' | 'weeks';
+export type ReminderLeadMinutes = 0 | 10 | 30 | 60;
+
+export interface TaskReminder {
+  enabled: boolean;
+  leadMinutes: ReminderLeadMinutes;
+}
+
+export interface DailyHabitState {
+  completedDates: DateKey[];
+}
 
 export type RecurrenceDuration =
   | { type: 'forever' }
@@ -36,18 +46,22 @@ export interface Task {
   priority: Priority;
   sortOrder?: number;
   category: string;
-  scheduledDate: DateKey; // For recurring tasks, this is the next active due date
+  scheduledDate: DateKey; // For recurring tasks, this is the next active due date; for daily, start/created date
   scheduledTime?: string; // Optional HH:MM (24h)
-  completed: boolean; // For one-time tasks: done; for recurring: archived/series finished
+  reminder?: TaskReminder;
+  completed: boolean; // For one-time tasks: done; for recurring: archived/series finished; unused for daily
   completedAt?: string;
   createdAt: string;
   recurrence?: RecurrenceRule;
+  daily?: DailyHabitState;
 }
 
 export interface AppSettings {
   theme: 'dark' | 'light';
   phoneFrameOnDesktop: boolean;
   dayOffset: number; // Browser test helper: shift "today" by N days
+  notificationsEnabled: boolean;
+  hapticsEnabled: boolean;
 }
 
-export type ActiveTab = 'today' | 'schedule' | 'settings';
+export type ActiveTab = 'today' | 'routines' | 'schedule' | 'settings';
