@@ -1,23 +1,20 @@
-import { useState } from 'react';
-import {
-  ArrowRight,
-  Calendar,
-  ChevronDown,
-  Plus,
-  Sun,
-} from 'lucide-react';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ThemePalette } from '../theme/colors';
 import { DateKey, Priority, Task } from '../types/todo';
 import {
   groupUpcomingTasksByDate,
   sortTasksByPriorityAndOrder,
 } from '../utils/ordering';
-import { diffDays, parseDateKey } from '../utils/recurrence';
+import { formatHumanDateFull, parseDateKey } from '../utils/recurrence';
 import { PriorityTaskGroups } from './PriorityTaskGroups';
 import { TaskCard } from './TaskCard';
 
 interface TodayViewProps {
   tasks: Task[];
   todayKey: DateKey;
+  colors: ThemePalette;
   onComplete: (task: Task) => void;
   onUndo: (task: Task) => void;
   onRescheduleToday: (task: Task) => void;
@@ -25,37 +22,13 @@ interface TodayViewProps {
   onReorderPriority: (priority: Priority, orderedIds: string[]) => void;
   onEdit: (task: Task) => void;
   onCreateNew: (date?: DateKey) => void;
-}
-
-function formatDateHeading(dateKey: DateKey, todayKey: DateKey): {
-  title: string;
-  subtitle: string;
-} {
-  const dt = parseDateKey(dateKey);
-  const delta = diffDays(todayKey, dateKey);
-  const shortDate = dt.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-
-  if (delta === 0) {
-    return { title: 'Today', subtitle: shortDate };
-  }
-  if (delta === 1) {
-    return { title: 'Tomorrow', subtitle: shortDate };
-  }
-  const fullDate = dt.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  });
-  return { title: fullDate, subtitle: `in ${delta} days` };
+  onOpenSchedule: () => void;
 }
 
 export function TodayView({
   tasks,
   todayKey,
+  colors,
   onComplete,
   onUndo,
   onRescheduleToday,
@@ -63,221 +36,307 @@ export function TodayView({
   onReorderPriority,
   onEdit,
   onCreateNew,
+  onOpenSchedule,
 }: TodayViewProps) {
   const [completedOpen, setCompletedOpen] = useState(true);
   const [showOverdueList, setShowOverdueList] = useState(false);
 
+  // Strictly one-time tasks (all routines live on the Routines tab)
+  const oneTimeTasks = tasks.filter((t) => t.kind === 'one-time');
+
   const overdueTasks = sortTasksByPriorityAndOrder(
-    tasks.filter((t) => !t.completed && t.scheduledDate < todayKey)
+    oneTimeTasks.filter((t) => !t.completed && t.scheduledDate < todayKey)
   );
 
   const dueTodayTasks = sortTasksByPriorityAndOrder(
-    tasks.filter((t) => !t.completed && t.scheduledDate === todayKey)
+    oneTimeTasks.filter((t) => !t.completed && t.scheduledDate === todayKey)
   );
 
-  const upcomingDateGroups = groupUpcomingTasksByDate(tasks, todayKey);
+  const upcomingDateGroups = groupUpcomingTasksByDate(oneTimeTasks, todayKey);
   const upcomingTotalCount = upcomingDateGroups.reduce(
     (sum, group) => sum + group.tasks.length,
     0
   );
+  const nextUpcomingGroup = upcomingDateGroups[0];
 
   const completedTodayTasks = sortTasksByPriorityAndOrder(
-    tasks.filter((t) => {
-      if (t.kind === 'one-time') {
-        return t.completed && t.scheduledDate === todayKey;
-      }
-      return !!t.recurrence?.completedDates.includes(todayKey);
-    })
+    oneTimeTasks.filter((t) => t.completed && t.scheduledDate === todayKey)
   );
 
   const totalToday = dueTodayTasks.length + completedTodayTasks.length;
   const pct =
-    totalToday === 0 ? 100 : Math.round((completedTodayTasks.length / totalToday) * 100);
+    totalToday === 0 ? 0 : Math.round((completedTodayTasks.length / totalToday) * 100);
   const remainingTodayTotal = dueTodayTasks.length + overdueTasks.length;
-  const todayHeading = formatDateHeading(todayKey, todayKey);
+
+  const shortTodayDate = parseDateKey(todayKey).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 
   return (
-    <>
-      <div className="rhythm-card">
-        <div className="rhythm-top">
-          <div className="rhythm-title">
-            <Sun size={17} color="var(--accent)" />
-            <span>Daily Rhythm</span>
-          </div>
-          <span className="rhythm-badge">
-            {totalToday === 0
-              ? 'No tasks today'
-              : `${completedTodayTasks.length} of ${totalToday} done today`}
-          </span>
-        </div>
+    <View style={styles.container}>
+      {/* Progress Card */}
+      <View
+        style={[
+          styles.rhythmCard,
+          { backgroundColor: colors.bgSurface, borderColor: colors.border },
+        ]}
+      >
+        <View style={styles.rhythmTop}>
+          <View style={styles.rhythmTitleRow}>
+            <Ionicons name="sunny-outline" size={18} color={colors.accent} />
+            <Text style={[styles.rhythmTitle, { color: colors.textPrimary }]}>
+              Today&apos;s Focus
+            </Text>
+          </View>
+          <View style={[styles.rhythmBadge, { backgroundColor: colors.bgSurface3 }]}>
+            <Text style={[styles.rhythmBadgeText, { color: colors.textSecondary }]}>
+              {totalToday === 0
+                ? 'No tasks today'
+                : `${completedTodayTasks.length} of ${totalToday} done`}
+            </Text>
+          </View>
+        </View>
 
-        <div className="rhythm-track">
-          <div className="rhythm-fill" style={{ width: `${totalToday === 0 ? 0 : pct}%` }} />
-        </div>
+        <View style={[styles.track, { backgroundColor: colors.bgSurface3 }]}>
+          <View
+            style={[
+              styles.fill,
+              { width: `${pct}%`, backgroundColor: colors.accent },
+            ]}
+          />
+        </View>
 
-        <div className="rhythm-chips">
-          <span className="micro-chip">
-            <span
-              className="micro-dot"
-              style={{
-                background: remainingTodayTotal > 0 ? 'var(--warning)' : 'var(--accent)',
-              }}
+        <View style={styles.chipRow}>
+          <View style={[styles.microChip, { backgroundColor: colors.bgSurfaceLow }]}>
+            <View
+              style={[
+                styles.microDot,
+                {
+                  backgroundColor:
+                    remainingTodayTotal > 0 ? colors.warning : colors.accent,
+                },
+              ]}
             />
-            {remainingTodayTotal === 0 ? 'Today clear' : `${remainingTodayTotal} due today`}
-          </span>
-          {upcomingTotalCount > 0 && (
-            <span className="micro-chip">
-              <span className="micro-dot" style={{ background: 'var(--accent)' }} />
-              {upcomingTotalCount} upcoming
-            </span>
-          )}
-        </div>
-      </div>
+            <Text style={[styles.microChipText, { color: colors.textSecondary }]}>
+              {remainingTodayTotal === 0
+                ? 'Today clear'
+                : `${remainingTodayTotal} due today`}
+            </Text>
+          </View>
 
+          {upcomingTotalCount > 0 && (
+            <Pressable
+              onPress={onOpenSchedule}
+              style={[
+                styles.microChip,
+                {
+                  backgroundColor: colors.bgSurfaceLow,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={[styles.microDot, { backgroundColor: colors.accent }]} />
+              <Text style={[styles.microChipText, { color: colors.textSecondary }]}>
+                {upcomingTotalCount} in Schedule
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {/* Overdue Banner */}
       {overdueTasks.length > 0 && (
-        <div className="section-block">
-          <div className="overdue-banner">
-            <div
-              className="overdue-banner-left"
-              style={{ cursor: 'pointer' }}
-              onClick={() => setShowOverdueList((v) => !v)}
+        <View style={styles.sectionBlock}>
+          <View
+            style={[
+              styles.overdueBanner,
+              { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+            ]}
+          >
+            <Pressable
+              style={styles.overdueLeft}
+              onPress={() => setShowOverdueList((v) => !v)}
             >
-              <span className="overdue-banner-dot" />
-              <div style={{ minWidth: 0 }}>
-                <div className="overdue-banner-kicker">
-                  {overdueTasks.length} Overdue · {showOverdueList ? 'Hide' : 'Tap to view'}
-                </div>
-                <div className="overdue-banner-preview">{overdueTasks[0].title}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="overdue-move-btn"
-              onClick={onRescheduleAllOverdue}
+              <View style={[styles.overdueDot, { backgroundColor: colors.danger }]} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.overdueKicker, { color: colors.danger }]}>
+                  {overdueTasks.length} OVERDUE · {showOverdueList ? 'HIDE' : 'TAP TO VIEW'}
+                </Text>
+                <Text
+                  style={[styles.overduePreview, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                >
+                  {overdueTasks[0].title}
+                </Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={onRescheduleAllOverdue}
+              style={[styles.overdueBtn, { backgroundColor: colors.bgSurface }]}
             >
-              <ArrowRight size={13} />
-              Move to today
-            </button>
-          </div>
+              <Ionicons name="arrow-forward" size={13} color={colors.danger} />
+              <Text style={[styles.overdueBtnText, { color: colors.danger }]}>
+                Move today
+              </Text>
+            </Pressable>
+          </View>
 
           {showOverdueList && (
             <PriorityTaskGroups
               entries={overdueTasks.map((task) => ({ task }))}
               todayKey={todayKey}
+              colors={colors}
               onComplete={onComplete}
               onRescheduleToday={onRescheduleToday}
               onReorderPriority={onReorderPriority}
               onEdit={onEdit}
             />
           )}
-        </div>
+        </View>
       )}
 
-      {/* Today section — always first */}
-      <div className="section-block date-section-block">
-        <div className="date-section-header">
-          <div className="date-section-title-group">
-            <span className="date-section-badge is-today">
-              <Sun size={13} />
-              {todayHeading.title}
-            </span>
-            <span className="date-section-sub">{todayHeading.subtitle}</span>
-          </div>
-          <span className="date-section-count">
+      {/* Today Section */}
+      <View style={styles.sectionBlock}>
+        <View style={[styles.dateHeader, { borderBottomColor: colors.border }]}>
+          <View style={styles.dateTitleGroup}>
+            <View style={[styles.todayBadge, { backgroundColor: colors.accentSoft }]}>
+              <Ionicons
+                name="sunny-outline"
+                size={13}
+                color={colors.mode === 'dark' ? colors.accent : colors.accentStrong}
+              />
+              <Text
+                style={[
+                  styles.todayBadgeText,
+                  { color: colors.mode === 'dark' ? colors.accent : colors.accentStrong },
+                ]}
+              >
+                Today
+              </Text>
+            </View>
+            <Text style={[styles.dateSub, { color: colors.textSecondary }]}>
+              {shortTodayDate}
+            </Text>
+          </View>
+          <Text style={[styles.dateCount, { color: colors.textMuted }]}>
             {dueTodayTasks.length} {dueTodayTasks.length === 1 ? 'task' : 'tasks'}
-          </span>
-        </div>
+          </Text>
+        </View>
 
         {dueTodayTasks.length === 0 ? (
-          <div className="empty-state" style={{ padding: '22px 16px' }}>
-            <strong style={{ color: 'var(--text-primary)', fontSize: 14 }}>
+          <View
+            style={[
+              styles.emptyState,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderStrong },
+            ]}
+          >
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
               Nothing left for today
-            </strong>
-            <span style={{ fontSize: 12.5 }}>
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
               {upcomingTotalCount > 0
-                ? 'Your upcoming tasks are listed right below.'
-                : 'Tap + to add a task or repeating habit.'}
-            </span>
-            <button
-              type="button"
-              className="pill-btn active"
-              onClick={() => onCreateNew(todayKey)}
+                ? 'Your upcoming tasks are waiting in Schedule.'
+                : 'Tap + to add a task for today.'}
+            </Text>
+            <Pressable
+              onPress={() => onCreateNew(todayKey)}
+              style={[styles.primaryPill, { backgroundColor: colors.accentStrong }]}
             >
-              <Plus size={14} /> Add task for today
-            </button>
-          </div>
+              <Ionicons name="add" size={16} color="#ffffff" />
+              <Text style={styles.primaryPillText}>Add task for today</Text>
+            </Pressable>
+          </View>
         ) : (
           <PriorityTaskGroups
             entries={dueTodayTasks.map((task) => ({ task }))}
             todayKey={todayKey}
+            colors={colors}
             onComplete={onComplete}
             onReorderPriority={onReorderPriority}
             onEdit={onEdit}
             hideDateChip
           />
         )}
-      </div>
+      </View>
 
-      {/* Upcoming dates in chronological order, broken down by date & priority */}
-      {upcomingDateGroups.map(({ date, tasks: dateTasks }) => {
-        const heading = formatDateHeading(date, todayKey);
-        return (
-          <div key={date} className="section-block date-section-block">
-            <div className="date-section-header">
-              <div className="date-section-title-group">
-                <span className="date-section-badge">
-                  <Calendar size={13} />
-                  {heading.title}
-                </span>
-                <span className="date-section-sub">{heading.subtitle}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span className="date-section-count">
-                  {dateTasks.length} {dateTasks.length === 1 ? 'task' : 'tasks'}
-                </span>
-                <button
-                  type="button"
-                  className="mini-add-date-btn"
-                  aria-label={`Add task for ${heading.title}`}
-                  title={`Add task for ${heading.title}`}
-                  onClick={() => onCreateNew(date)}
-                >
-                  <Plus size={13} />
-                </button>
-              </div>
-            </div>
-
-            <PriorityTaskGroups
-              entries={dateTasks.map((task) => ({ task }))}
-              todayKey={todayKey}
-              onComplete={onComplete}
-              onReorderPriority={onReorderPriority}
-              onEdit={onEdit}
-              hideDateChip
-            />
-          </div>
-        );
-      })}
-
-      {completedTodayTasks.length > 0 && (
-        <div className="section-block">
-          <button
-            type="button"
-            className="accordion-trigger"
-            aria-expanded={completedOpen}
-            onClick={() => setCompletedOpen((v) => !v)}
-          >
-            <span className="accordion-left">
-              <ChevronDown
+      {/* Upcoming Handoff Card */}
+      {nextUpcomingGroup && (
+        <Pressable
+          onPress={onOpenSchedule}
+          style={({ pressed }) => [
+            styles.handoffCard,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+              transform: [{ scale: pressed ? 0.985 : 1 }],
+            },
+          ]}
+        >
+          <View style={styles.handoffLeft}>
+            <View style={[styles.handoffIcon, { backgroundColor: colors.accentSoft }]}>
+              <Ionicons
+                name="calendar-outline"
                 size={18}
-                className={`accordion-chevron ${completedOpen ? '' : 'collapsed'}`}
+                color={colors.mode === 'dark' ? colors.accent : colors.accentStrong}
               />
-              Completed today ({completedTodayTasks.length})
-            </span>
-            <span style={{ fontSize: 12, fontWeight: 500 }}>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.handoffTitle, { color: colors.textPrimary }]}>
+                {upcomingTotalCount} upcoming {upcomingTotalCount === 1 ? 'task' : 'tasks'}
+              </Text>
+              <Text
+                style={[styles.handoffSub, { color: colors.textSecondary }]}
+                numberOfLines={1}
+              >
+                Next: {nextUpcomingGroup.tasks[0].title} ·{' '}
+                {formatHumanDateFull(nextUpcomingGroup.date, todayKey)}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.handoffCta}>
+            <Text
+              style={[
+                styles.handoffCtaText,
+                { color: colors.mode === 'dark' ? colors.accent : colors.accentStrong },
+              ]}
+            >
+              Schedule
+            </Text>
+            <Ionicons
+              name="chevron-forward"
+              size={15}
+              color={colors.mode === 'dark' ? colors.accent : colors.accentStrong}
+            />
+          </View>
+        </Pressable>
+      )}
+
+      {/* Completed Today */}
+      {completedTodayTasks.length > 0 && (
+        <View style={styles.sectionBlock}>
+          <Pressable
+            style={styles.accordionTrigger}
+            onPress={() => setCompletedOpen((v) => !v)}
+          >
+            <View style={styles.accordionLeft}>
+              <Ionicons
+                name={completedOpen ? 'chevron-down' : 'chevron-forward'}
+                size={17}
+                color={colors.textSecondary}
+              />
+              <Text style={[styles.accordionTitle, { color: colors.textSecondary }]}>
+                Completed today ({completedTodayTasks.length})
+              </Text>
+            </View>
+            <Text style={[styles.accordionAction, { color: colors.textSecondary }]}>
               {completedOpen ? 'Hide' : 'Show'}
-            </span>
-          </button>
+            </Text>
+          </Pressable>
 
           {completedOpen &&
             completedTodayTasks.map((task) => (
@@ -285,14 +344,258 @@ export function TodayView({
                 key={`done-${task.id}`}
                 task={task}
                 todayKey={todayKey}
+                colors={colors}
                 isCompletedView
                 onToggleComplete={onUndo}
                 onEdit={onEdit}
                 hideDateChip
               />
             ))}
-        </div>
+        </View>
       )}
-    </>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    gap: 18,
+  },
+  rhythmCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 16,
+    gap: 12,
+    shadowColor: '#24201c',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  rhythmTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  rhythmTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rhythmTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  rhythmBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  rhythmBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  track: {
+    width: '100%',
+    height: 7,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  fill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  microChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  microDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  microChipText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  sectionBlock: {
+    gap: 10,
+  },
+  overdueBanner: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  overdueLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+  },
+  overdueDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  overdueKicker: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  overduePreview: {
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  overdueBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  overdueBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dateHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 8,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+  },
+  dateTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  todayBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  todayBadgeText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  dateSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  dateCount: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  emptyState: {
+    borderRadius: 20,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    paddingVertical: 24,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  emptySub: {
+    fontSize: 12.5,
+    textAlign: 'center',
+  },
+  primaryPill: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  primaryPillText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  handoffCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  handoffLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+    minWidth: 0,
+  },
+  handoffIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  handoffTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  handoffSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  handoffCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  handoffCtaText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  accordionTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  accordionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  accordionTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  accordionAction: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+});

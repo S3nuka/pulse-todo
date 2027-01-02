@@ -1,37 +1,24 @@
-# PulseTodo — Mobile To-Do App (Browser-First + Capacitor)
+# PulseTodo — Mobile To-Do & Daily Habits App (Expo React Native)
 
-A mobile-first To-Do List app supporting one-time tasks, scheduled dates/times, and flexible recurring intervals (such as every day, every 2 days, or every N weeks) with both **fixed calendar** and **after-completion** scheduling.
+A calm, offline-first mobile To-Do & Daily Habits app built with **Expo React Native** supporting:
+- **Tasks (`Today`)**: Focused daily view with overdue recovery, priority groups, and instant reordering.
+- **Daily Habits (`Daily`)**: Dedicated page for everyday routines (like reading or vitamins) with live streaks, 7-day completion dot strips, and zero overdue clutter.
+- **Schedule (`Schedule`)**: 7-day week strip, native date picker, and 14-day recurring task forecast (fixed calendar & after-completion intervals).
+- **Timed Local Notifications**: Per-task and per-habit reminders with configurable lead times (`At time`, `10m`, `30m`, `1h before`) powered offline by `expo-notifications`.
+- **Automatic Capacitor Migration**: When installed as an in-place Android update over `com.pulsetodo.app` (signed with the same keystore), automatically migrates existing tasks from the old Capacitor WebView `localStorage` into `AsyncStorage`.
 
-## Test Everything in Your Browser
+## Run in Expo Go
 
 ```bash
 npm install
-npm run dev
+npx expo start
 ```
 
-Open the local URL shown in the terminal (by default `http://localhost:5173`):
+Scan the QR code with **Expo Go** on your phone.
 
-- **Phone Frame & Full-Width Toggle**: On desktop browsers, preview the app inside a mobile phone frame or switch to full-width mode.
-- **Browser Test Clock (`-1d`, `Real Today`, `+1d`, `+2d`, `+7d`)**: Simulate future or past days right inside the browser (in the top bar on desktop, or in the **Settings** tab on mobile) to test recurring intervals like "every 2 days", overdue handling, and series duration limits immediately.
-- **14-Day Forecast**: Open the **Schedule** tab to inspect upcoming one-time tasks and projected future occurrences of recurring tasks.
-
-## Run Unit Tests
+## Run Unit Tests & Typecheck
 
 ```bash
 npm test
-```
-
-## Build for Production or Mobile (Capacitor)
-
-```bash
-npm run build
-```
-
-When you are ready to package it as a native Android or iOS app:
-
-```bash
-npm install @capacitor/android   # or @capacitor/ios
-npx cap add android            # or ios
-npm run cap:sync
-npx cap open android
+npm run typecheck
 ```
